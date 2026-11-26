@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konvice Viomi (BLE)",
+        "data": {
+          "address": "Bluetooth MAC adresa",
+          "token": "BLE token z Xiaomi cloudu (24 hex znaků)",
+          "product_id": "Product ID (1116 = V-SK152)"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Neplatná MAC adresa",
+      "invalid_token": "Token musí mít 24 hexadecimálních znaků"
+    },
+    "abort": {
+      "already_configured": "Tato konvice už je nastavená"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "action": {
+        "name": "Režim",
+        "state": {
+          "idle": "Nečinná",
+          "heating": "Ohřívá",
+          "cooling": "Chladne",
+          "keep_warm": "Udržuje teplotu"
+        }
+      },
+      "keep_warm_temperature": {
+        "name": "Teplota udržování"
+      },
+      "keep_warm_time_limit": {
+        "name": "Doba udržování"
+      },
+      "keep_warm_type": {
+        "name": "Způsob udržování",
+        "state": {
+          "boil_and_cool": "Převařit a zchladit",
+          "heat_up": "Jen ohřát"
+        }
+      },
+      "keep_warm_elapsed": {
+        "name": "Udržuje minut"
+      }
+    },
+    "binary_sensor": {
+      "keeping_warm": {
+        "name": "Udržuje teplotu"
+      }
+    }
+  }
+}
