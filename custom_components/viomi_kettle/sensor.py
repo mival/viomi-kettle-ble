@@ -59,6 +59,8 @@ class KettleSettingSensor(KettleEntity, RestoreSensor):
         self._attr_native_unit_of_measurement = unit
         if options:
             self._attr_options = options
+        if device_class == SensorDeviceClass.TEMPERATURE:
+            self._attr_suggested_display_precision = 0
         self._restored = None
 
     async def async_added_to_hass(self) -> None:
