@@ -17,8 +17,11 @@ class KettleEntity(Entity):
         self._key = key
         self._attr_unique_id = f"{coordinator.address}_{key}"
         self._attr_translation_key = key
+        # Same identifier as the core xiaomi_ble integration, so the entities
+        # join the existing kettle device instead of creating a new one.
         self._attr_device_info = DeviceInfo(
-            connections={(CONNECTION_BLUETOOTH, coordinator.address)}
+            identifiers={(CONNECTION_BLUETOOTH, coordinator.address)},
+            connections={(CONNECTION_BLUETOOTH, coordinator.address)},
         )
 
     async def async_added_to_hass(self) -> None:
