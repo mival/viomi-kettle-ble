@@ -1,0 +1,44 @@
+# Viomi Kettle (BLE) for Home Assistant
+
+Custom integration for the Xiaomi / Viomi smart kettle **V-SK152** (`yunmi.kettle.v7`, Bluetooth only).
+It adds what the built-in *Xiaomi BLE* integration can't see: the kettle's mode and its keep-warm settings.
+
+| Entity | Source | Notes |
+|---|---|---|
+| Mode (`idle` / `heating` / `cooling` / `keep_warm`) | BLE advertisement | instant, unavailable when the kettle stops advertising |
+| Keeping warm (binary) | BLE advertisement | |
+| Keep-warm temperature | GATT read | restored after restart |
+| Keep-warm time limit (h) | GATT read | restored after restart |
+| Keep-warm type (`heat_up` / `boil_and_cool`) | GATT read | restored after restart |
+| Keep-warm elapsed (min) | GATT read | only while keeping warm |
+
+Entities attach to the existing kettle device (matched by Bluetooth MAC), so they sit next to the
+*Xiaomi BLE* temperature sensor.
+
+## How it works
+
+- The kettle only advertises while it is active (heating / keep-warm, and ~10 minutes after).
+- Mode comes straight from the MiBeacon `0x1005` object in the advertisement (status byte `0` idle, `1` heating, `3` keep-warm).
+- When the mode changes, or every 5 minutes while active, the integration connects briefly, logs in and reads
+  the settings, then disconnects so the Mi Home app can still connect.
+
+## Requirements
+
+- A Bluetooth adapter or **ESPHome Bluetooth proxy with active connections** in range of the kettle.
+  The connection needs a better signal than advertisements alone (around −85 dBm or stronger).
+- The kettle's **BLE token** from the Xiaomi cloud (24 hex characters), e.g. from
+  [Xiaomi Cloud Tokens Extractor](https://github.com/PiotrMachowski/Xiaomi-cloud-tokens-extractor).
+  Use the token of the account the kettle is paired with; a random token is rejected by a paired kettle,
+  while the real one keeps the Mi Home app working.
+
+## Installation
+
+HACS → ⋮ → *Custom repositories* → add this repository as *Integration*, install, restart Home Assistant.
+Then *Settings → Devices & services → Add integration → Viomi Kettle (BLE)* and enter the MAC address,
+the token and the product ID (`1116` for V-SK152).
+
+## Credits
+
+Login protocol from [drndos/mikettle](https://github.com/drndos/mikettle) and
+[aprosvetova/xiaomi-kettle](https://github.com/aprosvetova/xiaomi-kettle) (YM-K1501 research).
+Not affiliated with Xiaomi or Viomi.

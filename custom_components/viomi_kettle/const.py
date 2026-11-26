@@ -1,0 +1,15 @@
+"""Constants for the Viomi kettle integration."""
+
+DOMAIN = "viomi_kettle"
+CONF_TOKEN = "token"
+CONF_PRODUCT_ID = "product_id"
+DEFAULT_PRODUCT_ID = 1116  # V-SK152 / yunmi.kettle.v7
+
+# Seconds between GATT reads while the kettle is active.
+POLL_INTERVAL = 300
+# Minimum seconds between connection attempts (also after a mode change).
+MIN_RETRY = 45
+
+ACTIONS = {0: "idle", 1: "heating", 2: "cooling", 3: "keep_warm"}
+MODES = {255: "none", 1: "boil", 2: "keep_warm"}
+KEEP_WARM_TYPES = {0: "boil_and_cool", 1: "heat_up"}
