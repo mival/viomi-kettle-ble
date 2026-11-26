@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -11,20 +12,22 @@ from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import (
     ACTIONS,
     CONF_PRODUCT_ID,
     CONF_TOKEN,
+    KEEP_WARM_TYPE_CODES,
     DEFAULT_PRODUCT_ID,
     MAX_BACKOFF,
     MIN_RETRY,
     POLL_INTERVAL,
 )
-from .kettle import parse_advert, read_kettle
+from .kettle import parse_advert, read_kettle, write_kettle
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SELECT]
 
 
 class KettleCoordinator:
@@ -39,7 +42,7 @@ class KettleCoordinator:
         self.data: dict[str, Any] = {}
         self.active = False
         self._listeners: list[Callable[[], None]] = []
-        self._polling = False
+        self._lock = asyncio.Lock()
         self._last_poll = 0.0
         self._last_attempt = 0.0
         self._last_status: int | None = None
@@ -75,7 +78,7 @@ class KettleCoordinator:
         now = time.monotonic()
         backoff = min(MIN_RETRY * (2 ** self._failures), MAX_BACKOFF)
         due = now - self._last_poll > POLL_INTERVAL or changed
-        if due and not self._polling and now - self._last_attempt > backoff:
+        if due and not self._lock.locked() and now - self._last_attempt > backoff:
             self.hass.async_create_background_task(self._poll(), "viomi_kettle_poll")
 
     @callback
@@ -84,49 +87,71 @@ class KettleCoordinator:
         self._last_status = None
         self._notify()
 
+    def _ble_device(self):
+        return bluetooth.async_ble_device_from_address(
+            self.hass, self.address, connectable=True
+        )
+
     async def _poll(self) -> None:
-        self._polling = True
-        self._last_attempt = time.monotonic()
-        try:
-            ble_device = bluetooth.async_ble_device_from_address(
-                self.hass, self.address, connectable=True
+        if self._lock.locked():
+            return
+        async with self._lock:
+            self._last_attempt = time.monotonic()
+            try:
+                ble_device = self._ble_device()
+                if ble_device is None:
+                    _LOGGER.debug("Kettle %s not connectable right now", self.address)
+                    return
+                result = await read_kettle(ble_device, self.address, self.token, self.product_id)
+                _LOGGER.debug("Kettle %s read: %s", self.address, result)
+                self.data.update(result)
+                self._last_poll = time.monotonic()
+                self._failures = 0
+                self._notify()
+            except Exception as err:  # noqa: BLE001 - BLE failures are routine at the edge of range
+                self._failures += 1
+                _LOGGER.info(
+                    "Kettle %s read failed (%d in a row): %r", self.address, self._failures, err
+                )
+
+    async def async_set_settings(
+        self,
+        *,
+        keep_warm_type: str | None = None,
+        keep_warm_temperature: int | None = None,
+        keep_warm_time_limit: float | None = None,
+    ) -> None:
+        """Write keep-warm settings; unspecified values keep their current setting."""
+        kw_type = keep_warm_type or self.data.get("keep_warm_type")
+        kw_temp = keep_warm_temperature or self.data.get("keep_warm_temperature")
+        if kw_type is None or kw_temp is None:
+            raise HomeAssistantError(
+                "Current kettle settings are unknown yet; wait until they have been read once"
             )
+        async with self._lock:
+            ble_device = self._ble_device()
             if ble_device is None:
-                _LOGGER.debug("Kettle %s not connectable right now", self.address)
-                return
-            result = await read_kettle(ble_device, self.address, self.token, self.product_id)
-            _LOGGER.debug("Kettle %s read: %s", self.address, result)
+                raise HomeAssistantError(
+                    "The kettle is not reachable. It only accepts changes while it is "
+                    "on its base and active (heating or keeping warm)."
+                )
+            try:
+                result = await write_kettle(
+                    ble_device,
+                    self.address,
+                    self.token,
+                    self.product_id,
+                    keep_warm_type=KEEP_WARM_TYPE_CODES[kw_type],
+                    keep_warm_temperature=int(kw_temp),
+                    keep_warm_time_limit=keep_warm_time_limit,
+                )
+            except Exception as err:
+                raise HomeAssistantError(f"Writing to the kettle failed: {err!r}") from err
+            _LOGGER.debug("Kettle %s written, read back: %s", self.address, result)
             self.data.update(result)
             self._last_poll = time.monotonic()
             self._failures = 0
             self._notify()
-        except Exception as err:  # noqa: BLE001 - BLE failures are routine at the edge of range
-            self._failures += 1
-            _LOGGER.info(
-                "Kettle %s read failed (%d in a row): %r", self.address, self._failures, err
-            )
-        finally:
-            self._polling = False
-
-
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    coordinator = KettleCoordinator(hass, entry)
-    entry.runtime_data = coordinator
-    entry.async_on_unload(
-        bluetooth.async_register_callback(
-            hass,
-            coordinator.async_advert,
-            bluetooth.BluetoothCallbackMatcher(address=coordinator.address, connectable=False),
-            bluetooth.BluetoothScanningMode.PASSIVE,
-        )
-    )
-    entry.async_on_unload(
-        bluetooth.async_track_unavailable(
-            hass, coordinator.async_unavailable, coordinator.address, connectable=False
-        )
-    )
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    return True
 
 
 async def async_remove_config_entry_device(

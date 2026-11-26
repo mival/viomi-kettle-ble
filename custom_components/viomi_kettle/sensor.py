@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import (
-    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import ACTIONS, KEEP_WARM_TYPES
+from .const import ACTIONS
 from .entity import KettleEntity
 
 
@@ -21,9 +20,6 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
     async_add_entities(
         [
             KettleActionSensor(c),
-            KettleSettingSensor(c, "keep_warm_temperature", SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS),
-            KettleSettingSensor(c, "keep_warm_time_limit", SensorDeviceClass.DURATION, UnitOfTime.HOURS),
-            KettleSettingSensor(c, "keep_warm_type", SensorDeviceClass.ENUM, None, list(KEEP_WARM_TYPES.values())),
             KettleElapsedSensor(c),
         ]
     )
@@ -46,31 +42,6 @@ class KettleActionSensor(KettleEntity, SensorEntity):
     def native_value(self):
         value = self.coordinator.data.get("action")
         return value if value in self._attr_options else None
-
-
-class KettleSettingSensor(KettleEntity, RestoreSensor):
-    """A kettle setting read over GATT; restored across restarts."""
-
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, c, key, device_class, unit, options=None) -> None:
-        super().__init__(c, key)
-        self._attr_device_class = device_class
-        self._attr_native_unit_of_measurement = unit
-        if options:
-            self._attr_options = options
-        if device_class == SensorDeviceClass.TEMPERATURE:
-            self._attr_suggested_display_precision = 0
-        self._restored = None
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if (last := await self.async_get_last_sensor_data()) is not None:
-            self._restored = last.native_value
-
-    @property
-    def native_value(self):
-        return self.coordinator.data.get(self._key, self._restored)
 
 
 class KettleElapsedSensor(KettleEntity, SensorEntity):

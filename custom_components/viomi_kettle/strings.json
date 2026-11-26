@@ -14,24 +14,46 @@
       "invalid_address": "Invalid MAC address",
       "invalid_token": "Token must be 24 hexadecimal characters"
     },
-    "abort": { "already_configured": "This kettle is already configured" }
+    "abort": {
+      "already_configured": "This kettle is already configured"
+    }
   },
   "entity": {
     "sensor": {
       "action": {
         "name": "Mode",
-        "state": { "idle": "Idle", "heating": "Heating", "cooling": "Cooling", "keep_warm": "Keeping warm" }
+        "state": {
+          "idle": "Idle",
+          "heating": "Heating",
+          "cooling": "Cooling",
+          "keep_warm": "Keeping warm"
+        }
       },
-      "keep_warm_temperature": { "name": "Keep-warm temperature" },
-      "keep_warm_time_limit": { "name": "Keep-warm time limit" },
-      "keep_warm_type": {
-        "name": "Keep-warm type",
-        "state": { "boil_and_cool": "Boil, then cool down", "heat_up": "Heat up only" }
-      },
-      "keep_warm_elapsed": { "name": "Keep-warm elapsed" }
+      "keep_warm_elapsed": {
+        "name": "Keep-warm elapsed"
+      }
     },
     "binary_sensor": {
-      "keeping_warm": { "name": "Keeping warm" }
+      "keeping_warm": {
+        "name": "Keeping warm"
+      }
+    },
+    "number": {
+      "keep_warm_temperature": {
+        "name": "Keep-warm temperature"
+      },
+      "keep_warm_time_limit": {
+        "name": "Keep-warm time limit"
+      }
+    },
+    "select": {
+      "keep_warm_type": {
+        "name": "Keep-warm type",
+        "state": {
+          "boil_and_cool": "Boil, then cool down",
+          "heat_up": "Heat up only"
+        }
+      }
     }
   }
 }

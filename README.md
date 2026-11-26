@@ -7,9 +7,9 @@ It adds what the built-in *Xiaomi BLE* integration can't see: the kettle's mode 
 |---|---|---|
 | Mode (`idle` / `heating` / `cooling` / `keep_warm`) | BLE advertisement | instant, unavailable when the kettle stops advertising |
 | Keeping warm (binary) | BLE advertisement | |
-| Keep-warm temperature | GATT read | restored after restart |
-| Keep-warm time limit (h) | GATT read | restored after restart |
-| Keep-warm type (`heat_up` / `boil_and_cool`) | GATT read | restored after restart |
+| Keep-warm temperature (number, 40–95 °C) | GATT read/write | restored after restart |
+| Keep-warm time limit (number, 0.5–12 h) | GATT read/write | restored after restart |
+| Keep-warm type (select: `heat_up` / `boil_and_cool`) | GATT read/write | restored after restart |
 | Keep-warm elapsed (min) | GATT read | only while keeping warm |
 
 Entities live on their own device (named after the config entry), linked under the *Xiaomi BLE*
@@ -22,6 +22,12 @@ kettle device via `via_device`. Home Assistant only lets one integration own a d
 - When the mode changes, or every 5 minutes while heating / keeping warm, the integration connects briefly,
   logs in and reads the settings, then disconnects so the Mi Home app can still connect. Idle adverts never
   trigger a connection; failed connections back off exponentially (45 s → 10 min).
+
+## Changing settings
+
+The keep-warm temperature, time limit and type can be changed from Home Assistant. The kettle only
+accepts connections while it is on its base and active (heating, keeping warm, or shortly after);
+at other times the change fails with an error and nothing is written.
 
 ## Requirements
 

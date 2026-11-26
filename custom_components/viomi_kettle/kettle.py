@@ -76,10 +76,14 @@ def parse_status(d: bytes) -> dict[str, Any]:
     return out
 
 
-async def read_kettle(
-    ble_device: BLEDevice, mac: str, token: bytes, product_id: int
+async def _session(
+    ble_device: BLEDevice,
+    mac: str,
+    token: bytes,
+    product_id: int,
+    writes: list[tuple[str, bytes]] | None = None,
 ) -> dict[str, Any]:
-    """Connect, authenticate and read settings + one status frame."""
+    """Connect, authenticate, apply optional writes, then read settings + status."""
     mix_a, mix_b = _mix(mac, product_id)
     client = await establish_connection(
         BleakClientWithServiceCache, ble_device, ble_device.name or mac, max_attempts=3
@@ -94,6 +98,9 @@ async def read_kettle(
             raise KettleAuthError("token verification failed")
         await client.write_gatt_char(UUID_AUTH, _rc4(token, KEY2), response=True)
         await client.read_gatt_char(UUID_VERSION)
+
+        for uuid, value in writes or []:
+            await client.write_gatt_char(uuid, value, response=True)
 
         setup = bytes(await client.read_gatt_char(UUID_SETUP))
         time_limit = bytes(await client.read_gatt_char(UUID_TIME))
@@ -117,3 +124,27 @@ async def read_kettle(
     if status:
         data.update(parse_status(status))
     return data
+
+
+async def read_kettle(
+    ble_device: BLEDevice, mac: str, token: bytes, product_id: int
+) -> dict[str, Any]:
+    """Read settings and one status frame."""
+    return await _session(ble_device, mac, token, product_id)
+
+
+async def write_kettle(
+    ble_device: BLEDevice,
+    mac: str,
+    token: bytes,
+    product_id: int,
+    *,
+    keep_warm_type: int,
+    keep_warm_temperature: int,
+    keep_warm_time_limit: float | None = None,
+) -> dict[str, Any]:
+    """Write keep-warm settings, then read everything back."""
+    writes = [(UUID_SETUP, bytes([keep_warm_type, keep_warm_temperature]))]
+    if keep_warm_time_limit is not None:
+        writes.append((UUID_TIME, bytes([round(keep_warm_time_limit * 2)])))
+    return await _session(ble_device, mac, token, product_id, writes)

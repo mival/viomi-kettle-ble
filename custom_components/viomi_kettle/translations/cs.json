@@ -29,19 +29,6 @@
           "keep_warm": "Udržuje teplotu"
         }
       },
-      "keep_warm_temperature": {
-        "name": "Teplota udržování"
-      },
-      "keep_warm_time_limit": {
-        "name": "Doba udržování"
-      },
-      "keep_warm_type": {
-        "name": "Způsob udržování",
-        "state": {
-          "boil_and_cool": "Převařit a zchladit",
-          "heat_up": "Jen ohřát"
-        }
-      },
       "keep_warm_elapsed": {
         "name": "Udržuje minut"
       }
@@ -49,6 +36,23 @@
     "binary_sensor": {
       "keeping_warm": {
         "name": "Udržuje teplotu"
+      }
+    },
+    "number": {
+      "keep_warm_temperature": {
+        "name": "Teplota udržování"
+      },
+      "keep_warm_time_limit": {
+        "name": "Doba udržování"
+      }
+    },
+    "select": {
+      "keep_warm_type": {
+        "name": "Způsob udržování",
+        "state": {
+          "boil_and_cool": "Převařit a zchladit",
+          "heat_up": "Jen ohřát"
+        }
       }
     }
   }
