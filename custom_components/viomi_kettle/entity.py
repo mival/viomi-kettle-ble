@@ -6,6 +6,7 @@ from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceIn
 from homeassistant.helpers.entity import Entity
 
 from . import KettleCoordinator
+from .const import DOMAIN
 
 
 class KettleEntity(Entity):
@@ -17,11 +18,14 @@ class KettleEntity(Entity):
         self._key = key
         self._attr_unique_id = f"{coordinator.address}_{key}"
         self._attr_translation_key = key
-        # Same identifier as the core xiaomi_ble integration, so the entities
-        # join the existing kettle device instead of creating a new one.
+        # A device belongs to one config entry, so this integration gets its own
+        # device, linked under the xiaomi_ble kettle device (if present).
         self._attr_device_info = DeviceInfo(
-            identifiers={(CONNECTION_BLUETOOTH, coordinator.address)},
-            connections={(CONNECTION_BLUETOOTH, coordinator.address)},
+            identifiers={(DOMAIN, coordinator.address)},
+            name=coordinator.title,
+            manufacturer="Viomi",
+            model="Smart kettle (BLE)",
+            via_device=(CONNECTION_BLUETOOTH, coordinator.address),
         )
 
     async def async_added_to_hass(self) -> None:

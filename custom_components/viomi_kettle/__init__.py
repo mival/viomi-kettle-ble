@@ -32,6 +32,7 @@ class KettleCoordinator:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.address: str = entry.data[CONF_ADDRESS].upper()
+        self.title: str = entry.title
         self.token = bytes.fromhex(entry.data[CONF_TOKEN])
         self.product_id: int = entry.data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID)
         self.data: dict[str, Any] = {}
@@ -114,6 +115,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device_entry
+) -> bool:
+    """Allow removing stale devices (e.g. from earlier versions)."""
     return True
 
 

@@ -12,8 +12,8 @@ It adds what the built-in *Xiaomi BLE* integration can't see: the kettle's mode 
 | Keep-warm type (`heat_up` / `boil_and_cool`) | GATT read | restored after restart |
 | Keep-warm elapsed (min) | GATT read | only while keeping warm |
 
-Entities attach to the existing kettle device (matched by Bluetooth MAC), so they sit next to the
-*Xiaomi BLE* temperature sensor.
+Entities live on their own device (named after the config entry), linked under the *Xiaomi BLE*
+kettle device via `via_device`. Home Assistant only lets one integration own a device.
 
 ## How it works
 
