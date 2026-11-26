@@ -86,8 +86,11 @@ async def read_kettle(
     )
     try:
         auth_q: asyncio.Queue[bytes] = asyncio.Queue()
-        await client.start_notify(UUID_AUTH, lambda _, d: auth_q.put_nowait(bytes(d)))
+        # Same order as the original MiKettle code: start the login first, then
+        # enable notifications. The kettle rejects the CCCD write (GATT error
+        # 133) through ESPHome proxies when notifications come first.
         await client.write_gatt_char(UUID_AUTH_INIT, KEY1, response=True)
+        await client.start_notify(UUID_AUTH, lambda _, d: auth_q.put_nowait(bytes(d)))
         await client.write_gatt_char(UUID_AUTH, _rc4(mix_a, token), response=True)
         reply = await asyncio.wait_for(auth_q.get(), 10)
         if _rc4(mix_b, _rc4(mix_a, reply)) != token:
