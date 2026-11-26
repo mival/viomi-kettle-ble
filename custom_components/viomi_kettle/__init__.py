@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 
 from .const import (
     ACTIONS,
@@ -37,6 +38,11 @@ class KettleCoordinator:
         self.hass = hass
         self.address: str = entry.data[CONF_ADDRESS].upper()
         self.title: str = entry.title
+        # Parent device for via_device_id: the xiaomi_ble device with the same MAC.
+        parent = dr.async_get(hass).async_get_device(
+            connections={(dr.CONNECTION_BLUETOOTH, self.address)}
+        )
+        self.via_device_id: str | None = parent.id if parent else None
         self.token = bytes.fromhex(entry.data[CONF_TOKEN])
         self.product_id: int = entry.data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID)
         self.data: dict[str, Any] = {}
