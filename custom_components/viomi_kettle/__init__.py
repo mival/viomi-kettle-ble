@@ -154,6 +154,26 @@ class KettleCoordinator:
             self._notify()
 
 
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    coordinator = KettleCoordinator(hass, entry)
+    entry.runtime_data = coordinator
+    entry.async_on_unload(
+        bluetooth.async_register_callback(
+            hass,
+            coordinator.async_advert,
+            bluetooth.BluetoothCallbackMatcher(address=coordinator.address, connectable=False),
+            bluetooth.BluetoothScanningMode.PASSIVE,
+        )
+    )
+    entry.async_on_unload(
+        bluetooth.async_track_unavailable(
+            hass, coordinator.async_unavailable, coordinator.address, connectable=False
+        )
+    )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: ConfigEntry, device_entry
 ) -> bool:
