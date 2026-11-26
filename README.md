@@ -19,8 +19,9 @@ kettle device via `via_device`. Home Assistant only lets one integration own a d
 
 - The kettle only advertises while it is active (heating / keep-warm, and ~10 minutes after).
 - Mode comes straight from the MiBeacon `0x1005` object in the advertisement (status byte `0` idle, `1` heating, `3` keep-warm).
-- When the mode changes, or every 5 minutes while active, the integration connects briefly, logs in and reads
-  the settings, then disconnects so the Mi Home app can still connect.
+- When the mode changes, or every 5 minutes while heating / keeping warm, the integration connects briefly,
+  logs in and reads the settings, then disconnects so the Mi Home app can still connect. Idle adverts never
+  trigger a connection; failed connections back off exponentially (45 s → 10 min).
 
 ## Requirements
 

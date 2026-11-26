@@ -17,6 +17,7 @@ from .const import (
     CONF_PRODUCT_ID,
     CONF_TOKEN,
     DEFAULT_PRODUCT_ID,
+    MAX_BACKOFF,
     MIN_RETRY,
     POLL_INTERVAL,
 )
@@ -42,6 +43,7 @@ class KettleCoordinator:
         self._last_poll = 0.0
         self._last_attempt = 0.0
         self._last_status: int | None = None
+        self._failures = 0
 
     @callback
     def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
@@ -66,9 +68,14 @@ class KettleCoordinator:
         changed = status != self._last_status
         self._last_status = status
         self._notify()
+        # Settings only matter (and can only be read reliably) while the kettle
+        # is heating or keeping warm; idle adverts don't trigger a connection.
+        if status == 0:
+            return
         now = time.monotonic()
-        due = now - self._last_poll > POLL_INTERVAL or (changed and status != 0)
-        if due and not self._polling and now - self._last_attempt > MIN_RETRY:
+        backoff = min(MIN_RETRY * (2 ** self._failures), MAX_BACKOFF)
+        due = now - self._last_poll > POLL_INTERVAL or changed
+        if due and not self._polling and now - self._last_attempt > backoff:
             self.hass.async_create_background_task(self._poll(), "viomi_kettle_poll")
 
     @callback
@@ -91,9 +98,13 @@ class KettleCoordinator:
             _LOGGER.debug("Kettle %s read: %s", self.address, result)
             self.data.update(result)
             self._last_poll = time.monotonic()
+            self._failures = 0
             self._notify()
         except Exception as err:  # noqa: BLE001 - BLE failures are routine at the edge of range
-            _LOGGER.info("Kettle %s read failed: %r", self.address, err)
+            self._failures += 1
+            _LOGGER.info(
+                "Kettle %s read failed (%d in a row): %r", self.address, self._failures, err
+            )
         finally:
             self._polling = False
 

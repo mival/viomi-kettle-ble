@@ -9,6 +9,8 @@ DEFAULT_PRODUCT_ID = 1116  # V-SK152 / yunmi.kettle.v7
 POLL_INTERVAL = 300
 # Minimum seconds between connection attempts (also after a mode change).
 MIN_RETRY = 45
+# Upper bound for the exponential back-off after failed connections.
+MAX_BACKOFF = 600
 
 ACTIONS = {0: "idle", 1: "heating", 2: "cooling", 3: "keep_warm"}
 MODES = {255: "none", 1: "boil", 2: "keep_warm"}
