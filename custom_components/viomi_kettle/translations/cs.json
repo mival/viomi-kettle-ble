@@ -36,6 +36,20 @@
     "binary_sensor": {
       "keeping_warm": {
         "name": "Udržuje teplotu"
+      },
+      "connected": {
+        "name": "Připojení",
+        "state_attributes": {
+          "last_connected": {
+            "name": "Naposledy připojeno"
+          },
+          "failures_in_row": {
+            "name": "Chyb za sebou"
+          },
+          "last_error": {
+            "name": "Poslední chyba"
+          }
+        }
       }
     },
     "number": {

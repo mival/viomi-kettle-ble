@@ -36,6 +36,20 @@
     "binary_sensor": {
       "keeping_warm": {
         "name": "Keeping warm"
+      },
+      "connected": {
+        "name": "Connection",
+        "state_attributes": {
+          "last_connected": {
+            "name": "Last connected"
+          },
+          "failures_in_row": {
+            "name": "Failures in a row"
+          },
+          "last_error": {
+            "name": "Last error"
+          }
+        }
       }
     },
     "number": {

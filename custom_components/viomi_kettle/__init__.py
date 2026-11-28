@@ -14,6 +14,7 @@ from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 
 from .const import (
     ACTIONS,
@@ -53,6 +54,28 @@ class KettleCoordinator:
         self._last_attempt = 0.0
         self._last_status: int | None = None
         self._failures = 0
+        # Connection health for the "Connection" entity: True while the kettle is
+        # active and the latest GATT read/write succeeded.
+        self.connected = False
+        self.last_connected = None
+        self.last_error: str | None = None
+
+    @property
+    def failures(self) -> int:
+        return self._failures
+
+    @callback
+    def _connection_ok(self) -> None:
+        self.connected = True
+        self.last_connected = dt_util.utcnow()
+        self.last_error = None
+        self._failures = 0
+
+    @callback
+    def _connection_failed(self, error: str) -> None:
+        self.connected = False
+        self.last_error = error[:200]
+        self._failures += 1
 
     @callback
     def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
@@ -76,11 +99,14 @@ class KettleCoordinator:
         self.data["action"] = ACTIONS.get(status, f"unknown_{status}")
         changed = status != self._last_status
         self._last_status = status
-        self._notify()
         # Settings only matter (and can only be read reliably) while the kettle
-        # is heating or keeping warm; idle adverts don't trigger a connection.
+        # is heating or keeping warm; idle adverts don't trigger a connection,
+        # and an idle kettle doesn't accept one, so it counts as disconnected.
         if status == 0:
+            self.connected = False
+            self._notify()
             return
+        self._notify()
         now = time.monotonic()
         backoff = min(MIN_RETRY * (2 ** self._failures), MAX_BACKOFF)
         due = now - self._last_poll > POLL_INTERVAL or changed
@@ -91,6 +117,7 @@ class KettleCoordinator:
     def async_unavailable(self, info: bluetooth.BluetoothServiceInfoBleak) -> None:
         self.active = False
         self._last_status = None
+        self.connected = False
         self._notify()
 
     def _ble_device(self):
@@ -107,15 +134,20 @@ class KettleCoordinator:
                 ble_device = self._ble_device()
                 if ble_device is None:
                     _LOGGER.debug("Kettle %s not connectable right now", self.address)
+                    if self.connected:
+                        self.connected = False
+                        self.last_error = "not connectable"
+                        self._notify()
                     return
                 result = await read_kettle(ble_device, self.address, self.token, self.product_id)
                 _LOGGER.debug("Kettle %s read: %s", self.address, result)
                 self.data.update(result)
                 self._last_poll = time.monotonic()
-                self._failures = 0
+                self._connection_ok()
                 self._notify()
             except Exception as err:  # noqa: BLE001 - BLE failures are routine at the edge of range
-                self._failures += 1
+                self._connection_failed(repr(err))
+                self._notify()
                 _LOGGER.info(
                     "Kettle %s read failed (%d in a row): %r", self.address, self._failures, err
                 )
@@ -152,11 +184,13 @@ class KettleCoordinator:
                     keep_warm_time_limit=keep_warm_time_limit,
                 )
             except Exception as err:
+                self._connection_failed(repr(err))
+                self._notify()
                 raise HomeAssistantError(f"Writing to the kettle failed: {err!r}") from err
             _LOGGER.debug("Kettle %s written, read back: %s", self.address, result)
             self.data.update(result)
             self._last_poll = time.monotonic()
-            self._failures = 0
+            self._connection_ok()
             self._notify()
 
 
