@@ -12,6 +12,12 @@ MIN_RETRY = 45
 # Upper bound for the exponential back-off after failed connections.
 MAX_BACKOFF = 600
 
+# Keep-warm counts as reached once the water is within this many °C of the
+# target, or has warmed up again by REHEAT_RISE °C (heater back on); until then
+# the kettle is shown as cooling.
+COOLING_MARGIN = 2
+REHEAT_RISE = 2
+
 ACTIONS = {0: "idle", 1: "heating", 2: "cooling", 3: "keep_warm"}
 MODES = {255: "none", 1: "boil", 2: "keep_warm"}
 KEEP_WARM_TYPES = {0: "boil_and_cool", 1: "heat_up"}

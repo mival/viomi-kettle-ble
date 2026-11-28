@@ -20,11 +20,13 @@ from .const import (
     ACTIONS,
     CONF_PRODUCT_ID,
     CONF_TOKEN,
+    COOLING_MARGIN,
     KEEP_WARM_TYPE_CODES,
     DEFAULT_PRODUCT_ID,
     MAX_BACKOFF,
     MIN_RETRY,
     POLL_INTERVAL,
+    REHEAT_RISE,
 )
 from .kettle import parse_advert, read_kettle, write_kettle
 
@@ -40,8 +42,15 @@ class KettleCoordinator:
         self.address: str = entry.data[CONF_ADDRESS].upper()
         self.title: str = entry.title
         # Parent device for via_device_id: the xiaomi_ble device with the same MAC.
-        parent = dr.async_get(hass).async_get_device(
-            connections={(dr.CONNECTION_BLUETOOTH, self.address)}
+        parent = next(
+            (
+                device
+                for device in dr.async_get(hass).async_get_devices(
+                    connections={(dr.CONNECTION_BLUETOOTH, self.address)}
+                )
+                if device.config_entry_id != entry.entry_id
+            ),
+            None,
         )
         self.via_device_id: str | None = parent.id if parent else None
         self.token = bytes.fromhex(entry.data[CONF_TOKEN])
@@ -59,6 +68,12 @@ class KettleCoordinator:
         self.connected = False
         self.last_connected = None
         self.last_error: str | None = None
+        # The kettle reports "keep warm" right after a boil in boil-and-cool mode,
+        # while the water is still cooling down to the target. These track whether
+        # the water has come down to the target since keep-warm started.
+        self._kw_reached = False
+        self._kw_min_temp: int | None = None
+        self._last_temp: int | None = None
 
     @property
     def failures(self) -> int:
@@ -77,6 +92,43 @@ class KettleCoordinator:
         self.last_error = error[:200]
         self._failures += 1
 
+    def _derive_action(self, raw: str, temp: int | None) -> str:
+        """Turn the kettle's raw activity into what the water is really doing."""
+        if raw != "keep_warm":
+            self._kw_reached = False
+            self._kw_min_temp = None
+            return raw
+        target = self.data.get("keep_warm_temperature")
+        if not self._kw_reached and temp and target is not None:
+            # Reached when the water is at the target, or when it warms up again
+            # (the heater kicked in, even if its threshold sits above the target).
+            if temp <= target + COOLING_MARGIN or (
+                self._kw_min_temp is not None and temp >= self._kw_min_temp + REHEAT_RISE
+            ):
+                self._kw_reached = True
+            else:
+                self._kw_min_temp = min(temp, self._kw_min_temp or temp)
+        if self._kw_reached or target is None:
+            return "keep_warm"
+        return "cooling"
+
+    @callback
+    def _apply_read(self, result: dict[str, Any]) -> None:
+        """Merge a GATT read into data, keeping the derived activity."""
+        old_target = self.data.get("keep_warm_temperature")
+        self.data.update(result)
+        if self.data.get("keep_warm_temperature") != old_target:
+            # A new target: the water has to come down (or up) to it again.
+            self._kw_reached = False
+            self._kw_min_temp = None
+        raw = result.get("action") or (
+            ACTIONS.get(self._last_status) if self._last_status is not None else None
+        )
+        if raw:
+            self.data["action"] = self._derive_action(
+                raw, result.get("current_temperature") or self._last_temp
+            )
+
     @callback
     def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(update)
@@ -94,9 +146,11 @@ class KettleCoordinator:
         parsed = parse_advert(info.service_data)
         if parsed is None:
             return
-        status, _temp = parsed
+        status, temp = parsed
         self.active = True
-        self.data["action"] = ACTIONS.get(status, f"unknown_{status}")
+        if temp:
+            self._last_temp = temp
+        self.data["action"] = self._derive_action(ACTIONS.get(status, f"unknown_{status}"), temp)
         changed = status != self._last_status
         self._last_status = status
         # Settings only matter (and can only be read reliably) while the kettle
@@ -118,6 +172,8 @@ class KettleCoordinator:
         self.active = False
         self._last_status = None
         self.connected = False
+        self._kw_reached = False
+        self._kw_min_temp = None
         self._notify()
 
     def _ble_device(self):
@@ -141,7 +197,7 @@ class KettleCoordinator:
                     return
                 result = await read_kettle(ble_device, self.address, self.token, self.product_id)
                 _LOGGER.debug("Kettle %s read: %s", self.address, result)
-                self.data.update(result)
+                self._apply_read(result)
                 self._last_poll = time.monotonic()
                 self._connection_ok()
                 self._notify()
@@ -188,7 +244,7 @@ class KettleCoordinator:
                 self._notify()
                 raise HomeAssistantError(f"Writing to the kettle failed: {err!r}") from err
             _LOGGER.debug("Kettle %s written, read back: %s", self.address, result)
-            self.data.update(result)
+            self._apply_read(result)
             self._last_poll = time.monotonic()
             self._connection_ok()
             self._notify()
